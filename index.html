@@ -1,0 +1,611 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Личный кабинет фермера — Партнёрский портал</title>
+  <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    /* Prevent Chart.js font blur on some browsers */
+    canvas { image-rendering: -webkit-optimize-contrast; }
+    .card { @apply bg-white rounded-2xl shadow p-5; }
+    .muted { color: #6b7280; }
+    .chip { @apply px-2 py-1 rounded-full text-xs bg-gray-100; }
+    .grid-cards { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 1rem; }
+    .col-3 { grid-column: span 3 / span 3; }
+    .col-4 { grid-column: span 4 / span 4; }
+    .col-6 { grid-column: span 6 / span 6; }
+    .col-8 { grid-column: span 8 / span 8; }
+    .col-12 { grid-column: span 12 / span 12; }
+  </style>
+</head>
+<body class="bg-gray-50 text-gray-900">
+  <!-- Topbar -->
+  <header class="bg-white shadow-sm sticky top-0 z-40">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex items-center justify-between">
+      <div class="flex items-center space-x-3">
+        <div class="w-9 h-9 rounded-xl bg-green-600 flex items-center justify-center text-white font-bold">ЛФ</div>
+        <div>
+          <div class="font-semibold">Личный кабинет фермера</div>
+          <div class="text-xs muted">Партнёрский портал • Финансы • Операционные метрики</div>
+        </div>
+      </div>
+      <div class="flex items-center space-x-3">
+        <span id="activeOrgChip" class="chip">—</span>
+        <button id="logoutBtn" class="text-sm px-3 py-2 rounded-xl bg-gray-100 hover:bg-gray-200">Выйти</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Auth screen -->
+  <section id="authSection" class="max-w-xl mx-auto mt-12 px-4">
+    <div class="card">
+      <h1 class="text-2xl font-semibold mb-2">Вход партнёра</h1>
+      <p class="muted text-sm mb-6">Для доступа используйте учётную запись юр. лица. (Демо: пароль <span class="font-mono bg-gray-100 px-1 rounded">demo</span>)</p>
+      <div class="space-y-4">
+        <label class="block text-sm">Юр. лицо
+          <select id="orgSelect" class="mt-1 w-full border-gray-300 rounded-xl">
+            <option value="ООО «Волков Групп Фермер»">ООО «Волков Групп Фермер»</option>
+            <option value="ООО «Фермер+»">ООО «Фермер+»</option>
+          </select>
+        </label>
+        <label class="block text-sm">Пароль
+          <input id="passwordInput" type="password" class="mt-1 w-full border-gray-300 rounded-xl" placeholder="Введите пароль" />
+        </label>
+        <div class="flex items-center justify-between">
+          <button id="loginBtn" class="px-4 py-2 rounded-xl bg-green-600 text-white hover:bg-green-700">Войти</button>
+          <button id="loadDemoBtn" class="px-3 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-sm">Загрузить демо-данные</button>
+        </div>
+        <p id="authError" class="text-red-600 text-sm hidden">Неверный пароль</p>
+      </div>
+      <div class="mt-6 text-xs muted">
+        <p><strong>Важно:</strong> этот файл — демонстрационный прототип. Для реальной безопасности требуется серверная аутентификация и разграничение прав.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- App -->
+  <main id="appSection" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-8 hidden">
+    <!-- Filters & Upload -->
+    <div class="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
+      <div class="card md:flex-1">
+        <div class="flex flex-wrap items-end gap-4">
+          <div>
+            <label class="block text-sm">Период c</label>
+            <input id="dateFrom" type="month" class="mt-1 border-gray-300 rounded-xl" />
+          </div>
+          <div>
+            <label class="block text-sm">по</label>
+            <input id="dateTo" type="month" class="mt-1 border-gray-300 rounded-xl" />
+          </div>
+          <div>
+            <label class="block text-sm">Отображение</label>
+            <select id="viewMode" class="mt-1 border-gray-300 rounded-xl">
+              <option value="monthly">По месяцам</option>
+              <option value="cumulative">Накопительно</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-sm">ТТ (торговая точка)</label>
+            <select id="ttFilter" class="mt-1 border-gray-300 rounded-xl">
+              <option value="all">Все</option>
+            </select>
+          </div>
+          <button id="applyFilters" class="ml-auto px-4 py-2 rounded-xl bg-blue-600 text-white hover:bg-blue-700">Применить</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="flex items-center gap-3">
+          <input id="fileInput" type="file" accept=".json" class="hidden" />
+          <button id="uploadBtn" class="px-3 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-sm">Импорт JSON</button>
+          <button id="exportBtn" class="px-3 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-sm">Экспорт JSON</button>
+          <button id="specBtn" class="px-3 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-sm">Справка по полям</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- KPI Cards -->
+    <section class="grid-cards mt-6">
+      <div class="card col-3">
+        <div class="muted text-xs mb-1">Фин. результат (месяц)</div>
+        <div class="text-2xl font-semibold" id="kpi_fin_res_month">—</div>
+        <div class="muted text-xs">и накопительно: <span id="kpi_fin_res_cum">—</span></div>
+      </div>
+      <div class="card col-3">
+        <div class="muted text-xs mb-1">% отпускные</div>
+        <div class="text-2xl font-semibold" id="kpi_vac_pct">—</div>
+        <div class="muted text-xs">сумма: <span id="kpi_vac_sum">—</span></div>
+      </div>
+      <div class="card col-3">
+        <div class="muted text-xs mb-1">Рентабельность (общая)</div>
+        <div class="text-2xl font-semibold" id="kpi_margin_total">—</div>
+        <div class="muted text-xs">руб.: <span id="kpi_margin_rub">—</span></div>
+      </div>
+      <div class="card col-3">
+        <div class="muted text-xs mb-1">Роялти (месяц)</div>
+        <div class="text-2xl font-semibold" id="kpi_royalty_month">—</div>
+        <div class="muted text-xs">YoY / MoM: <span id="kpi_royalty_growth">—</span></div>
+      </div>
+    </section>
+
+    <!-- Charts -->
+    <section class="grid-cards mt-6">
+      <div class="card col-6">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="font-semibold">Затраты по статьям (операционные)</h3>
+          <span class="chip">рост/сокращение</span>
+        </div>
+        <canvas id="opCostsChart" height="120"></canvas>
+      </div>
+      <div class="card col-6">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="font-semibold">Фин. результат: месячный vs накопительный</h3>
+          <span class="chip">динамика</span>
+        </div>
+        <canvas id="finResChart" height="120"></canvas>
+      </div>
+      <div class="card col-6">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="font-semibold">Денежные средства: взято vs в товарообороте</h3>
+          <span class="chip">по месяцам</span>
+        </div>
+        <canvas id="cashFlowChart" height="120"></canvas>
+      </div>
+      <div class="card col-6">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="font-semibold">Роялти с оборота (YoY / MoM)</h3>
+        </div>
+        <canvas id="royaltyChart" height="120"></canvas>
+      </div>
+    </section>
+
+    <!-- Tables -->
+    <section class="grid-cards mt-6">
+      <div class="card col-8">
+        <h3 class="font-semibold mb-3">Рентабельность по ТТ</h3>
+        <div class="overflow-auto">
+          <table class="min-w-full text-sm">
+            <thead class="bg-gray-50">
+              <tr>
+                <th class="text-left p-2">ТТ</th>
+                <th class="text-right p-2">% рентабельность</th>
+                <th class="text-right p-2">Рентабельность, ₽</th>
+              </tr>
+            </thead>
+            <tbody id="ttMarginTable"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card col-4">
+        <h3 class="font-semibold mb-3">SKU по группам</h3>
+        <div class="overflow-auto">
+          <table class="min-w-full text-sm">
+            <thead class="bg-gray-50">
+              <tr>
+                <th class="text-left p-2">Группа</th>
+                <th class="text-right p-2">Кол-во SKU</th>
+              </tr>
+            </thead>
+            <tbody id="skuByGroupsTable"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card col-12">
+        <h3 class="font-semibold mb-3">Резюме по месяцам</h3>
+        <div class="overflow-auto">
+          <table class="min-w-full text-sm">
+            <thead class="bg-gray-50">
+              <tr>
+                <th class="text-left p-2">Месяц</th>
+                <th class="text-right p-2">Фин. результат</th>
+                <th class="text-right p-2">Отпускные %</th>
+                <th class="text-right p-2">Отпускные ₽</th>
+                <th class="text-right p-2">Ден. средства взято</th>
+                <th class="text-right p-2">В товарообороте</th>
+                <th class="text-right p-2">Депозит ₽</th>
+                <th class="text-right p-2">Прочий доход ₽</th>
+                <th class="text-right p-2">Роялти ₽</th>
+                <th class="text-right p-2">Недопоставки ₽</th>
+                <th class="text-right p-2">Бонусы списано ₽</th>
+                <th class="text-right p-2">Валовая прибыль ₽</th>
+              </tr>
+            </thead>
+            <tbody id="monthlySummaryTable"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Footer / Help -->
+    <section class="mt-8 mb-16">
+      <div class="card">
+        <h3 class="font-semibold mb-2">Справка по структуре данных (JSON)</h3>
+        <p class="muted text-sm mb-2">Импортируйте JSON c ключами:</p>
+        <pre class="bg-gray-50 p-3 rounded text-xs overflow-auto"><code id="specBlock">
+{
+  "org": "ООО «Волков Групп Фермер»",
+  "password": "demo",
+  "tradePoints": ["ТТ-1", "ТТ-2"],
+  "skuByGroups": [{"group": "Молочная", "count": 120}, {"group": "Мясная", "count": 85}],
+  "months": [
+    {
+      "month": "2025-01",
+      "finResult": 1250000,
+      "vacationPct": 4.2,
+      "vacationSum": 136000,
+      "marginPctTotal": 18.5,
+      "marginRubTotal": 2150000,
+      "cashTaken": 900000,
+      "cashInTurnover": 3200000,
+      "depositSum": 110000,
+      "otherIncome": 45000,
+      "royalty": 230000,
+      "royaltyYoY": 5.1,
+      "royaltyMoM": -2.4,
+      "shortSupplyRub": 26000,
+      "bonusesWrittenOff": 80000,
+      "grossProfitTotal": 2750000,
+      "ttMargins": [{"tt":"ТТ-1", "pct": 17.2, "rub": 980000},{"tt":"ТТ-2","pct":19.3,"rub":1170000}],
+      "opCosts": [{"name":"Логистика","value":420000},{"name":"ФОТ","value":680000},{"name":"Аренда","value":210000},{"name":"Маркетинг","value":120000}]
+    }
+  ]
+}
+        </code></pre>
+        <p class="muted text-xs">Данные хранятся локально в браузере (localStorage) отдельно для каждого юр. лица.</p>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // ---------- Simple demo "auth" ----------
+    const authSection = document.getElementById('authSection');
+    const appSection = document.getElementById('appSection');
+    const orgSelect = document.getElementById('orgSelect');
+    const passwordInput = document.getElementById('passwordInput');
+    const loginBtn = document.getElementById('loginBtn');
+    const logoutBtn = document.getElementById('logoutBtn');
+    const loadDemoBtn = document.getElementById('loadDemoBtn');
+    const authError = document.getElementById('authError');
+    const activeOrgChip = document.getElementById('activeOrgChip');
+
+    let activeOrg = null;
+    function isAuthed() {
+      return !!activeOrg;
+    }
+    function showApp(show) {
+      if (show) {
+        authSection.classList.add('hidden');
+        appSection.classList.remove('hidden');
+        activeOrgChip.textContent = activeOrg || '—';
+      } else {
+        authSection.classList.remove('hidden');
+        appSection.classList.add('hidden');
+        activeOrgChip.textContent = '—';
+      }
+    }
+    loginBtn.addEventListener('click', () => {
+      const org = orgSelect.value;
+      const pass = passwordInput.value;
+      const stored = JSON.parse(localStorage.getItem('lff:data:' + org) || '{}');
+      const expected = stored.password || 'demo'; // demo default
+      if (pass === expected) {
+        activeOrg = org;
+        authError.classList.add('hidden');
+        initUI();
+        showApp(true);
+      } else {
+        authError.classList.remove('hidden');
+      }
+    });
+    logoutBtn.addEventListener('click', () => {
+      activeOrg = null;
+      showApp(false);
+    });
+
+    // ---------- Data storage ----------
+    function getOrgKey(org) { return 'lff:data:' + org; }
+    function getData(org) {
+      return JSON.parse(localStorage.getItem(getOrgKey(org)) || 'null');
+    }
+    function setData(org, data) {
+      localStorage.setItem(getOrgKey(org), JSON.stringify(data));
+    }
+
+    // ---------- Demo Data ----------
+    function genDemo(org) {
+      const months = [];
+      const tts = ["ТТ-1", "ТТ-2", "ТТ-3"];
+      const groups = ["Молочная", "Мясная", "Овощи/фрукты", "Бакалея"];
+      const skuByGroups = groups.map(g => ({group:g, count: Math.floor(60 + Math.random()*140)}));
+      let cum = 0;
+      for (let m=1; m<=10; m++) {
+        const label = `2025-${String(m).padStart(2,'0')}`;
+        const fin = Math.floor(600000 + Math.random()*1200000);
+        cum += fin;
+        const vacPct = +(3 + Math.random()*3).toFixed(1);
+        const vacSum = Math.floor(fin * (vacPct/100));
+        const marginRub = Math.floor(fin * (1.8 + Math.random()*0.8));
+        const marginPct = +((marginRub / Math.max(1, fin*10)) * 100).toFixed(1); // pseudo
+        const cashTaken = Math.floor(600000 + Math.random()*900000);
+        const inTurnover = Math.floor(cashTaken* (2.8 + Math.random()*0.8));
+        const deposit = Math.floor(70000 + Math.random()*90000);
+        const otherInc = Math.floor(20000 + Math.random()*80000);
+        const royalty = Math.floor(fin * 0.15);
+        const yoy = +( -5 + Math.random()*15 ).toFixed(1);
+        const mom = +( -8 + Math.random()*12 ).toFixed(1);
+        const shortSupply = Math.floor(10000 + Math.random()*70000);
+        const bonuses = Math.floor(30000 + Math.random()*120000);
+        const gross = Math.floor(fin * (2.1 + Math.random()*0.7));
+        const ttMargins = tts.map(tt => ({ tt, pct: +(15 + Math.random()*7).toFixed(1), rub: Math.floor(gross/tts.length * (0.8 + Math.random()*0.4)) }));
+        const opCosts = [
+          {name:"Логистика", value: Math.floor(200000 + Math.random()*300000)},
+          {name:"ФОТ", value: Math.floor(500000 + Math.random()*400000)},
+          {name:"Аренда", value: Math.floor(160000 + Math.random()*120000)},
+          {name:"Маркетинг", value: Math.floor(60000 + Math.random()*100000)}
+        ];
+        months.push({
+          month: label, finResult: fin, vacationPct: vacPct, vacationSum: vacSum,
+          marginPctTotal: marginPct, marginRubTotal: marginRub, cashTaken, cashInTurnover: inTurnover,
+          depositSum: deposit, otherIncome: otherInc, royalty, royaltyYoY: yoy, royaltyMoM: mom,
+          shortSupplyRub: shortSupply, bonusesWrittenOff: bonuses, grossProfitTotal: gross,
+          ttMargins, opCosts
+        });
+      }
+      const demo = {
+        org, password: "demo", tradePoints: tts, skuByGroups, months
+      };
+      return demo;
+    }
+
+    loadDemoBtn.addEventListener('click', () => {
+      const org = orgSelect.value;
+      const demo = genDemo(org);
+      setData(org, demo);
+      alert('Демо-данные загружены для: ' + org + '. Теперь войдите (пароль: demo).');
+    });
+
+    // ---------- Filters, UI ----------
+    const dateFrom = document.getElementById('dateFrom');
+    const dateTo = document.getElementById('dateTo');
+    const viewMode = document.getElementById('viewMode');
+    const ttFilter = document.getElementById('ttFilter');
+    const applyFilters = document.getElementById('applyFilters');
+
+    const kpi_fin_res_month = document.getElementById('kpi_fin_res_month');
+    const kpi_fin_res_cum = document.getElementById('kpi_fin_res_cum');
+    const kpi_vac_pct = document.getElementById('kpi_vac_pct');
+    const kpi_vac_sum = document.getElementById('kpi_vac_sum');
+    const kpi_margin_total = document.getElementById('kpi_margin_total');
+    const kpi_margin_rub = document.getElementById('kpi_margin_rub');
+    const kpi_royalty_month = document.getElementById('kpi_royalty_month');
+    const kpi_royalty_growth = document.getElementById('kpi_royalty_growth');
+
+    const ttMarginTable = document.getElementById('ttMarginTable');
+    const skuByGroupsTable = document.getElementById('skuByGroupsTable');
+    const monthlySummaryTable = document.getElementById('monthlySummaryTable');
+
+    const uploadBtn = document.getElementById('uploadBtn');
+    const exportBtn = document.getElementById('exportBtn');
+    const fileInput = document.getElementById('fileInput');
+    const specBtn = document.getElementById('specBtn');
+
+    let charts = {};
+    function destroyCharts(){
+      for (const id in charts) { charts[id].destroy(); }
+      charts = {};
+    }
+
+    function monthInRange(m, from, to) {
+      if (from && m < from) return false;
+      if (to && m > to) return false;
+      return true;
+    }
+
+    function initUI(){
+      // init filters by data
+      const data = getData(activeOrg) || {};
+      // populate TT filter
+      ttFilter.innerHTML = '<option value="all">Все</option>';
+      (data.tradePoints || []).forEach(tt => {
+        const o = document.createElement('option');
+        o.value = tt; o.textContent = tt;
+        ttFilter.appendChild(o);
+      });
+      // init months
+      const months = (data.months || []).map(x => x.month).sort();
+      dateFrom.value = months[0] || '';
+      dateTo.value = months[months.length-1] || '';
+      viewMode.value = 'monthly';
+      render();
+    }
+
+    function render(){
+      const data = getData(activeOrg);
+      if (!data || !data.months || !data.months.length) return;
+
+      const from = dateFrom.value || null;
+      const to = dateTo.value || null;
+      const mode = viewMode.value;
+
+      // Filter months
+      const rows = data.months.filter(m => monthInRange(m.month, from, to));
+      // KPI: fin result (month latest) and cumulative
+      const latest = rows[rows.length-1];
+      const finCum = rows.reduce((s,x)=> s + (x.finResult||0), 0);
+      kpi_fin_res_month.textContent = fmtMoney(latest?.finResult);
+      kpi_fin_res_cum.textContent = fmtMoney(finCum);
+
+      // Vacation
+      kpi_vac_pct.textContent = latest ? (latest.vacationPct?.toFixed(1) + ' %') : '—';
+      const vacSumCum = rows.reduce((s,x)=> s + (x.vacationSum||0), 0);
+      kpi_vac_sum.textContent = fmtMoney(vacSumCum);
+
+      // Margin total
+      const marginRubCum = rows.reduce((s,x)=> s + (x.marginRubTotal||0), 0);
+      const marginPctAvg = (rows.reduce((s,x)=> s + (x.marginPctTotal||0), 0) / Math.max(1, rows.length)).toFixed(1);
+      kpi_margin_total.textContent = marginPctAvg + ' %';
+      kpi_margin_rub.textContent = fmtMoney(marginRubCum);
+
+      // Royalty
+      kpi_royalty_month.textContent = fmtMoney(latest?.royalty);
+      kpi_royalty_growth.textContent = (latest ? `YoY ${num(latest.royaltyYoY)}% • MoM ${num(latest.royaltyMoM)}%` : '—');
+
+      // Tables: TT margins
+      ttMarginTable.innerHTML = '';
+      const ttAgg = {}; // aggregate latest month by TT or average across rows
+      rows.forEach(r => (r.ttMargins||[]).forEach(t => {
+        if (!ttAgg[t.tt]) ttAgg[t.tt] = { pct:0, rub:0, n:0 };
+        ttAgg[t.tt].pct += (t.pct||0);
+        ttAgg[t.tt].rub += (t.rub||0);
+        ttAgg[t.tt].n += 1;
+      }));
+      Object.entries(ttAgg).forEach(([tt, v]) => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td class="p-2">${tt}</td>
+                        <td class="p-2 text-right">${(v.pct/Math.max(1,v.n)).toFixed(1)}%</td>
+                        <td class="p-2 text-right">${fmtMoney(v.rub)}</td>`;
+        ttMarginTable.appendChild(tr);
+      });
+
+      // SKU by groups
+      skuByGroupsTable.innerHTML = '';
+      (data.skuByGroups || []).forEach(g => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td class="p-2">${g.group}</td>
+                        <td class="p-2 text-right">${g.count ?? '—'}</td>`;
+        skuByGroupsTable.appendChild(tr);
+      });
+
+      // Monthly summary
+      monthlySummaryTable.innerHTML = '';
+      rows.forEach(r => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="p-2">${r.month}</td>
+          <td class="p-2 text-right">${fmtMoney(r.finResult)}</td>
+          <td class="p-2 text-right">${num(r.vacationPct)}%</td>
+          <td class="p-2 text-right">${fmtMoney(r.vacationSum)}</td>
+          <td class="p-2 text-right">${fmtMoney(r.cashTaken)}</td>
+          <td class="p-2 text-right">${fmtMoney(r.cashInTurnover)}</td>
+          <td class="p-2 text-right">${fmtMoney(r.depositSum)}</td>
+          <td class="p-2 text-right">${fmtMoney(r.otherIncome)}</td>
+          <td class="p-2 text-right">${fmtMoney(r.royalty)}</td>
+          <td class="p-2 text-right">${fmtMoney(r.shortSupplyRub)}</td>
+          <td class="p-2 text-right">${fmtMoney(r.bonusesWrittenOff)}</td>
+          <td class="p-2 text-right">${fmtMoney(r.grossProfitTotal)}</td>
+        `;
+        monthlySummaryTable.appendChild(tr);
+      });
+
+      // Charts
+      destroyCharts();
+      // Op costs stacked bar per top categories
+      const labels = rows.map(x => x.month);
+      const categoriesSet = new Set();
+      rows.forEach(r => (r.opCosts||[]).forEach(c => categoriesSet.add(c.name)));
+      const categories = Array.from(categoriesSet);
+      const datasetsCosts = categories.map(cat => ({
+        label: cat,
+        data: rows.map(r => (r.opCosts||[]).find(c => c.name===cat)?.value || 0),
+        borderWidth: 1,
+        backgroundColor: undefined
+      }));
+      charts.opCostsChart = new Chart(document.getElementById('opCostsChart'), {
+        type: 'bar',
+        data: { labels, datasets: datasetsCosts },
+        options: {
+          responsive: true,
+          plugins: { legend: { position: 'bottom' } },
+          scales: { x: { stacked: true }, y: { stacked: true } }
+        }
+      });
+
+      // Fin result: monthly vs cumulative
+      const finMonthly = rows.map(r => r.finResult || 0);
+      let cum=0; const finCumArr = finMonthly.map(v => (cum+=v));
+      charts.finResChart = new Chart(document.getElementById('finResChart'), {
+        type: 'line',
+        data: { labels, datasets: [
+          { label: 'Месячный', data: finMonthly, tension: 0.3 },
+          { label: 'Накопительный', data: finCumArr, tension: 0.3 }
+        ]},
+        options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
+      });
+
+      // Cash flow: taken vs in turnover
+      charts.cashFlowChart = new Chart(document.getElementById('cashFlowChart'), {
+        type: 'bar',
+        data: { labels, datasets: [
+          { label: 'Взято', data: rows.map(r => r.cashTaken || 0) },
+          { label: 'В товарообороте', data: rows.map(r => r.cashInTurnover || 0) }
+        ]},
+        options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
+      });
+
+      // Royalty YoY/MoM line
+      charts.royaltyChart = new Chart(document.getElementById('royaltyChart'), {
+        type: 'line',
+        data: { labels, datasets: [
+          { label: 'Роялти ₽', data: rows.map(r => r.royalty || 0), tension: 0.3 },
+          { label: 'YoY %', data: rows.map(r => r.royaltyYoY || 0), yAxisID: 'y1', tension: 0.3 },
+          { label: 'MoM %', data: rows.map(r => r.royaltyMoM || 0), yAxisID: 'y1', tension: 0.3 }
+        ]},
+        options: {
+          responsive: true,
+          plugins: { legend: { position: 'bottom' } },
+          scales: {
+            y: { beginAtZero: true },
+            y1: { beginAtZero: true, position: 'right', grid: { drawOnChartArea: false } }
+          }
+        }
+      });
+    }
+
+    function fmtMoney(val){
+      if (val === null || val === undefined || isNaN(val)) return '—';
+      return Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 0 }).format(val);
+    }
+    function num(v){ return (v===null||v===undefined||isNaN(v)) ? 0 : +(+v).toFixed(1); }
+
+    applyFilters.addEventListener('click', render);
+
+    // ---------- Import / Export ----------
+    uploadBtn.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const text = await file.text();
+      try {
+        const json = JSON.parse(text);
+        if (!json.org) { alert('В JSON нет поля "org"'); return; }
+        setData(json.org, json);
+        if (activeOrg === json.org) { initUI(); }
+        alert('Импорт успешно выполнен для: ' + json.org);
+      } catch(err){
+        alert('Ошибка чтения JSON: ' + err.message);
+      }
+      fileInput.value = '';
+    });
+
+    exportBtn.addEventListener('click', () => {
+      if (!activeOrg) { alert('Сначала войдите.'); return; }
+      const data = getData(activeOrg);
+      if (!data) { alert('Нет данных для экспорта.'); return; }
+      const blob = new Blob([JSON.stringify(data, null, 2)], {type: 'application/json'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = `${activeOrg} — данные.json`;
+      document.body.appendChild(a); a.click(); a.remove();
+      URL.revokeObjectURL(url);
+    });
+
+    specBtn.addEventListener('click', () => {
+      alert('Откройте раздел "Справка по структуре данных" ниже — там пример JSON.');
+    });
+
+    // If already authed (persisted session) — not implemented for demo
+  </script>
+</body>
+</html>
